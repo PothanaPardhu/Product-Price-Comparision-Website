@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Price Comparator - Node.js Backend</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 font-sans">
+
+    <div class="max-w-6xl mx-auto my-8 p-4 md:p-6">
+
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">Price Comparator</h1>
+            <p class="text-gray-600">Compare product prices across Amazon and Flipkart</p>
+        </div>
+
+        <!-- Search Form -->
+        <div class="bg-white p-6 md:p-8 rounded-xl shadow-md border border-gray-200 mb-8">
+            <div class="max-w-4xl mx-auto">
+                <div class="flex flex-col md:flex-row gap-4 mb-4">
+                    <div class="flex-1">
+                        <label for="search_term" class="block text-sm font-medium text-gray-700 mb-2">Search Products:</label>
+                        <input type="text" id="search_term" placeholder="Enter product name (e.g., laptop, phone)"
+                            class="w-full px-4 py-3 border border-gray-300 bg-gray-50 text-gray-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition duration-200">
+                    </div>
+                    <div class="flex items-end gap-2">
+                        <button onclick="searchProducts()" class="bg-blue-600 text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 font-medium py-3 px-6 rounded-lg transition duration-200">
+                            <span class="flex items-center gap-2">
+                                <i class="fas fa-search"></i>
+                                Search
+                            </span>
+                        </button>
+                        <button onclick="loadAllProducts()" class="bg-gray-600 text-white hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 font-medium py-3 px-6 rounded-lg transition duration-200">
+                            <span class="flex items-center gap-2">
+                                <i class="fas fa-list"></i>
+                                All Products
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Single Product URL Input -->
+                <div class="border-t pt-4">
+                    <div class="flex flex-col md:flex-row gap-4">
+                        <div class="flex-1">
+                            <label for="product_url" class="block text-sm font-medium text-gray-700 mb-2">Or Scrape Single Product:</label>
+                            <input type="url" id="product_url" placeholder="Paste Amazon or Flipkart product URL"
+                                class="w-full px-4 py-3 border border-gray-300 bg-gray-50 text-gray-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition duration-200">
+                        </div>
+                        <div class="flex items-end gap-2">
+                            <select id="site_select" class="px-3 py-3 border border-gray-300 bg-gray-50 text-gray-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                                <option value="amazon">Amazon</option>
+                                <option value="flipkart">Flipkart</option>
+                            </select>
+                            <button onclick="scrapeSingleProduct()" class="bg-green-600 text-white hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 font-medium py-3 px-6 rounded-lg transition duration-200">
+                                <span class="flex items-center gap-2">
+                                    <i class="fas fa-plus"></i>
+                                    Add Product
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div id="results" class="hidden">
+            <div class="bg-white rounded-xl shadow-md border border-gray-200 p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-2xl font-bold text-gray-800">Results</h2>
+                    <div class="flex gap-2">
+                        <button onclick="triggerFullScraping()" class="bg-purple-600 text-white hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 font-medium py-2 px-4 rounded-lg transition duration-200">
+                            <span class="flex items-center gap-2">
+                                <i class="fas fa-sync"></i>
+                                Scrape All Sites
+                            </span>
+                        </button>
+                        <button onclick="clearResults()" class="bg-red-600 text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 font-medium py-2 px-4 rounded-lg transition duration-200">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                </div>
+                <div id="results-content"></div>
+            </div>
+        </div>
+
+        <!-- Loading Indicator -->
+        <div id="loading" class="hidden text-center py-8">
+            <div class="loading mx-auto mb-4"></div>
+            <p class="text-gray-600">Loading...</p>
+        </div>
+
+        <!-- Status Messages -->
+        <div id="status" class="hidden p-4 rounded-lg mb-4"></div>
+
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:3000/api';
+
+        function showLoading() {
+            document.getElementById('loading').classList.remove('hidden');
+        }
+
+        function hideLoading() {
+            document.getElementById('loading').classList.add('hidden');
+        }
+
+        function showStatus(message, type = 'info') {
+            const status = document.getElementById('status');
+            status.className = `p-4 rounded-lg mb-4 ${type === 'error' ? 'bg-red-100 text-red-800' : type === 'success' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'}`;
+            status.textContent = message;
+            status.classList.remove('hidden');
+            setTimeout(() => status.classList.add('hidden'), 5000);
+        }
+
+        function showResults() {
+            document.getElementById('results').classList.remove('hidden');
+        }
+
+        function clearResults() {
+            document.getElementById('results-content').innerHTML = '';
+            document.getElementById('results').classList.add('hidden');
+        }
+
+        async function searchProducts() {
+            const searchTerm = document.getElementById('search_term').value.trim();
+            if (!searchTerm) {
+                showStatus('Please enter a search term', 'error');
+                return;
+            }
+
+            showLoading();
+            try {
+                const response = await fetch(`${API_BASE}/scrape/search`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ query: searchTerm }),
+                });
+                const data = await response.json();
+
+                if (response.ok) {
+                    displayComparisonResults(data);
+                } else {
+                    showStatus(data.error || 'Search failed', 'error');
+                }
+            } catch (error) {
+                showStatus('Network error occurred', 'error');
+            }
+            hideLoading();
+        }
+
+        async function loadAllProducts() {
+            showLoading();
+            try {
+                const response = await fetch(`${API_BASE}/products?page=1&limit=20`);
+                const data = await response.json();
+
+                if (response.ok) {
+                    displayAllProducts(data);
+                } else {
+                    showStatus(data.error || 'Failed to load products', 'error');
+                }
+            } catch (error) {
+                showStatus('Network error occurred', 'error');
+            }
+            hideLoading();
+        }
+
+        async function scrapeSingleProduct() {
+            const url = document.getElementById('product_url').value.trim();
+            const site = document.getElementById('site_select').value;
+
+            if (!url) {
+                showStatus('Please enter a product URL', 'error');
+                return;
+            }
+
+            showLoading();
+            try {
+                const response = await fetch(`${API_BASE}/scrape/single`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ url, site }),
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showStatus('Product scraped successfully!', 'success');
+                    // Reload products to show the new one
+                    loadAllProducts();
+                } else {
+                    showStatus(data.error || 'Scraping failed', 'error');
+                }
+            } catch (error) {
+                showStatus('Network error occurred', 'error');
+            }
+            hideLoading();
+        }
+
+        async function triggerFullScraping() {
+            showLoading();
+            showStatus('Starting full site scraping... This may take a few minutes.', 'info');
+
+            try {
+                const response = await fetch(`${API_BASE}/scrape/all`, {
+                    method: 'POST',
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showStatus('Full scraping started in background!', 'success');
+                } else {
+                    showStatus(data.error || 'Scraping failed', 'error');
+                }
+            } catch (error) {
+                showStatus('Network error occurred', 'error');
+            }
+            hideLoading();
+        }
+
+        function displayComparisonResults(data) {
+            const content = document.getElementById('results-content');
+
+            if (!data.lowestPriceProduct) {
+                content.innerHTML = '<p class="text-gray-600">No products found matching your search.</p>';
+                showResults();
+                return;
+            }
+
+            let html = `
+                <div class="mb-6">
+                    <h3 class="text-xl font-bold text-gray-800 mb-4">Lowest Price Found</h3>
+                    <div class="bg-green-50 border border-green-200 rounded-lg p-4">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <h4 class="font-semibold text-lg text-gray-800">${data.lowestPriceProduct.name}</h4>
+                                <p class="text-green-600 font-bold text-xl">₹${data.lowestPriceProduct.price}</p>
+                                <p class="text-sm text-gray-600">Source: ${data.lowestPriceProduct.source.toUpperCase()}</p>
+                                <a href="${data.lowestPriceProduct.url}" target="_blank" class="text-blue-600 hover:text-blue-800 text-sm">View Product →</a>
+                            </div>
+                            <div class="text-right">
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                    Lowest Price
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="text-xl font-bold text-gray-800 mb-4">All Matching Products (${data.allMatchingProducts.length})</h3>
+                    <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            `;
+
+            data.allMatchingProducts.forEach(product => {
+                const isLowest = product._id === data.lowestPriceProduct._id;
+                html += `
+                    <div class="bg-white border ${isLowest ? 'border-green-300 bg-green-50' : 'border-gray-200'} rounded-lg p-4 hover:shadow-md transition duration-200">
+                        <h4 class="font-medium text-gray-800 mb-2 line-clamp-2">${product.name}</h4>
+                        <p class="text-lg font-bold text-gray-900 mb-1">₹${product.price}</p>
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm text-gray-600 capitalize">${product.source}</span>
+                            ${isLowest ? '<span class="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">Best Price</span>' : ''}
+                        </div>
+                        <a href="${product.url}" target="_blank" class="text-blue-600 hover:text-blue-800 text-sm mt-2 inline-block">View Product →</a>
+                    </div>
+                `;
+            });
+
+            html += `
+                    </div>
+                </div>
+            `;
+
+            content.innerHTML = html;
+            showResults();
+        }
+
+        function displayAllProducts(data) {
+            const content = document.getElementById('results-content');
+
+            if (!data.products || data.products.length === 0) {
+                content.innerHTML = '<p class="text-gray-600">No products found in database.</p>';
+                showResults();
+                return;
+            }
+
+            let html = `
+                <div class="mb-4 flex justify-between items-center">
+                    <p class="text-gray-600">Showing ${data.products.length} products (Page ${data.currentPage}/${data.totalPages})</p>
+                    <div class="flex gap-2">
+                        ${data.currentPage > 1 ? `<button onclick="loadPage(${data.currentPage - 1})" class="px-3 py-1 bg-gray-200 hover:bg-gray-300 rounded">Previous</button>` : ''}
+                        ${data.currentPage < data.totalPages ? `<button onclick="loadPage(${data.currentPage + 1})" class="px-3 py-1 bg-gray-200 hover:bg-gray-300 rounded">Next</button>` : ''}
+                    </div>
+                </div>
+
+                <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            `;
+
+            data.products.forEach(product => {
+                html += `
+                    <div class="bg-white border border-gray-200 rounded-lg p-4 hover:shadow-md transition duration-200">
+                        <h4 class="font-medium text-gray-800 mb-2 line-clamp-2">${product.name}</h4>
+                        <p class="text-lg font-bold text-gray-900 mb-1">₹${product.price}</p>
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-sm text-gray-600 capitalize">${product.source}</span>
+                            <span class="text-xs ${product.availability ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'} px-2 py-1 rounded">
+                                ${product.availability ? 'In Stock' : 'Out of Stock'}
+                            </span>
+                        </div>
+                        <a href="${product.url}" target="_blank" class="text-blue-600 hover:text-blue-800 text-sm">View Product →</a>
+                    </div>
+                `;
+            });
+
+            html += `
+                </div>
+            `;
+
+            content.innerHTML = html;
+            showResults();
+        }
+
+        function loadPage(page) {
+            showLoading();
+            fetch(`${API_BASE}/products?page=${page}&limit=20`)
+                .then(response => response.json())
+                .then(data => {
+                    displayAllProducts(data);
+                    hideLoading();
+                })
+                .catch(error => {
+                    showStatus('Failed to load page', 'error');
+                    hideLoading();
+                });
+        }
+
+        // Load initial products on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            loadAllProducts();
+        });
+
+        // Allow Enter key to trigger search
+        document.getElementById('search_term').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                searchProducts();
+            }
+        });
+    </script>
+
+</body>
+</html>
